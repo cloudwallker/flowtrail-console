@@ -79,3 +79,5 @@ MIT. Backend attribution and original license are retained under `server/`; depe
 ## Interface
 
 A durable workflow console with readable run status, searchable execution events, and layouts for desktop and mobile.
+
+The run history order selector can show the oldest of the latest 50 runs first. The URL retains this choice alongside status and ID filters.
