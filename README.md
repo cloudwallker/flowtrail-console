@@ -79,3 +79,5 @@ MIT. Backend attribution and original license are retained under `server/`; depe
 ## Interface
 
 A durable workflow console with readable run status, searchable execution events, and layouts for desktop and mobile.
+
+Search the workflow catalog using a full ID, ID fragment or workflow name. The shareable query accepts copied values with surrounding whitespace and combines with the node type filter.

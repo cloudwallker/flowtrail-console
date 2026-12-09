@@ -13,6 +13,15 @@ function mount(path: string) {
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe('路由深链', () => {
+  it('用工作流 ID 片段搜索，保留节点类型筛选', async () => {
+    vi.spyOn(api, 'listWorkflows').mockResolvedValue([
+      workflow,
+      { ...workflow, id: 'deep-other', name: '另一类节点', nodes: [{ id: 'http', type: 'HTTP' }] },
+    ]);
+    mount('/workflows?q=%20DEEP-%20&type=TEXT');
+    await screen.findByRole('link', { name: workflow.name }, { timeout: 10000 });
+    expect(screen.queryByRole('link', { name: '另一类节点' })).toBeNull();
+  });
   it('直接打开运行列表并按URL筛选状态', async () => {
     vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
     const run = (id: string, status: Run['status']): Run => ({ id, workflowId: workflow.id, status, inputs: {}, nodes: [], startedAt: workflow.createdAt, finishedAt: workflow.createdAt, lastEventSeq: 1 });
