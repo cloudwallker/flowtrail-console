@@ -85,3 +85,5 @@ Search the workflow catalog using a full ID, ID fragment or workflow name. The s
 Run history searches the latest 50 runs by run ID or node ID. Search ignores case and surrounding spaces, combines with the status filter and shows matching versus total runs.
 
 Enable the retries checkbox in Run History or add `retried=1` to the URL to find runs with multiple attempts on any node. Combine this with the success filter to locate recovered runs among the latest 50.
+
+The run history order selector can show the oldest of the latest 50 runs first. The URL retains this choice alongside status and ID filters.
