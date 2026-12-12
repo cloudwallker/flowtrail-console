@@ -80,4 +80,10 @@ MIT. Backend attribution and original license are retained under `server/`; depe
 
 A durable workflow console with readable run status, searchable execution events, and layouts for desktop and mobile.
 
+Search the workflow catalog using a full ID, ID fragment or workflow name. The shareable query accepts copied values with surrounding whitespace and combines with the node type filter.
+
+Run history searches the latest 50 runs by run ID or node ID. Search ignores case and surrounding spaces, combines with the status filter and shows matching versus total runs.
+
+Enable the retries checkbox in Run History or add `retried=1` to the URL to find runs with multiple attempts on any node. Combine this with the success filter to locate recovered runs among the latest 50.
+
 The run history order selector can show the oldest of the latest 50 runs first. The URL retains this choice alongside status and ID filters.

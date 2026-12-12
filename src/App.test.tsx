@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,56 @@ function mount(path: string) {
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe('路由深链', () => {
+  it('用工作流 ID 片段搜索，保留节点类型筛选', async () => {
+    vi.spyOn(api, 'listWorkflows').mockResolvedValue([
+      workflow,
+      { ...workflow, id: 'deep-other', name: '另一类节点', nodes: [{ id: 'http', type: 'HTTP' }] },
+    ]);
+    mount('/workflows?q=%20DEEP-%20&type=TEXT');
+    await screen.findByRole('link', { name: workflow.name }, { timeout: 10000 });
+    expect(screen.queryByRole('link', { name: '另一类节点' })).toBeNull();
+  });
+  it('用重试深链筛选已成功的运行，关闭后保留原有查询', async () => {
+    vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
+    const run = (id: string, attemptId: number, status: Run['status']): Run => ({
+      id, workflowId: workflow.id, status, inputs: {}, startedAt: workflow.createdAt,
+      finishedAt: workflow.createdAt, lastEventSeq: 1,
+      nodes: [{ id: 'write', status: 'SUCCEEDED', output: null, error: null, attempts: [],
+        durationMs: 1, attemptId }],
+    });
+    vi.spyOn(api, 'listRuns').mockResolvedValue([
+      run('job-a', 1, 'SUCCEEDED'), run('job-b', 2, 'SUCCEEDED'),
+      run('job-c', 2, 'FAILED'), run('other', 2, 'SUCCEEDED'),
+    ]);
+    mount('/workflows/deep-workflow/runs?status=SUCCEEDED&q=job&retried=1');
+    await screen.findByRole('link', { name: 'job-b' });
+    expect(screen.getByText('1 / 4')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'job-a' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: '仅看有重试的运行' }));
+    await screen.findByRole('link', { name: 'job-a' });
+    expect(screen.getByText('2 / 4')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'job-c' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'other' })).toBeNull();
+  });
+  it('按节点 ID 搜索运行，并叠加状态条件和忽略外围空白', async () => {
+    vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
+    const run = (id: string, nodeId: string, status: Run['status']): Run => ({
+      id, workflowId: workflow.id, status, inputs: {}, startedAt: workflow.createdAt,
+      finishedAt: workflow.createdAt, lastEventSeq: 1,
+      nodes: [{ id: nodeId, status: 'SUCCEEDED', output: null, error: null, attempts: [],
+        durationMs: 1, attemptId: 1 }],
+    });
+    vi.spyOn(api, 'listRuns').mockResolvedValue([
+      run('alpha', 'writeReport', 'SUCCEEDED'), run('beta', 'writeReport', 'FAILED'),
+      run('gamma', 'prepare', 'SUCCEEDED'),
+    ]);
+    mount('/workflows/deep-workflow/runs?status=SUCCEEDED&q=%20REPORT%20');
+    await screen.findByRole('link', { name: 'alpha' });
+    expect(screen.getByRole('textbox', { name: '搜索运行或节点 ID' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'beta' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'gamma' })).toBeNull();
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+  });
   it('直接打开运行列表并按URL筛选状态', async () => {
     vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
     const run = (id: string, status: Run['status']): Run => ({ id, workflowId: workflow.id, status, inputs: {}, nodes: [], startedAt: workflow.createdAt, finishedAt: workflow.createdAt, lastEventSeq: 1 });
