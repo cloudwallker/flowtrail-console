@@ -22,6 +22,25 @@ describe('路由深链', () => {
     await screen.findByRole('link', { name: workflow.name }, { timeout: 10000 });
     expect(screen.queryByRole('link', { name: '另一类节点' })).toBeNull();
   });
+  it('按节点 ID 搜索运行，并叠加状态条件和忽略外围空白', async () => {
+    vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
+    const run = (id: string, nodeId: string, status: Run['status']): Run => ({
+      id, workflowId: workflow.id, status, inputs: {}, startedAt: workflow.createdAt,
+      finishedAt: workflow.createdAt, lastEventSeq: 1,
+      nodes: [{ id: nodeId, status: 'SUCCEEDED', output: null, error: null, attempts: [],
+        durationMs: 1, attemptId: 1 }],
+    });
+    vi.spyOn(api, 'listRuns').mockResolvedValue([
+      run('alpha', 'writeReport', 'SUCCEEDED'), run('beta', 'writeReport', 'FAILED'),
+      run('gamma', 'prepare', 'SUCCEEDED'),
+    ]);
+    mount('/workflows/deep-workflow/runs?status=SUCCEEDED&q=%20REPORT%20');
+    await screen.findByRole('link', { name: 'alpha' });
+    expect(screen.getByRole('textbox', { name: '搜索运行或节点 ID' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'beta' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'gamma' })).toBeNull();
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+  });
   it('直接打开运行列表并按URL筛选状态', async () => {
     vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
     const run = (id: string, status: Run['status']): Run => ({ id, workflowId: workflow.id, status, inputs: {}, nodes: [], startedAt: workflow.createdAt, finishedAt: workflow.createdAt, lastEventSeq: 1 });
