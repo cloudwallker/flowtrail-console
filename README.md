@@ -87,3 +87,5 @@ Run history searches the latest 50 runs by run ID or node ID. Search ignores cas
 Enable the retries checkbox in Run History or add `retried=1` to the URL to find runs with multiple attempts on any node. Combine this with the success filter to locate recovered runs among the latest 50.
 
 The run history order selector can show the oldest of the latest 50 runs first. The URL retains this choice alongside status and ID filters.
+
+When reconnecting, the console now validates each history page as a unit. A gap or malformed model delta leaves the prior cursor and output intact, and large backlogs require only one history copy per page.

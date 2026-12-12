@@ -1,7 +1,7 @@
 import type { Run, RunEvent } from '../lib/types';
 import { isTerminal } from '../lib/types';
 import { ApiError } from '../lib/api';
-import { acceptEvent, createEventState, EventGapError, EventProtocolError } from './state';
+import { acceptEvent, acceptPage, createEventState, EventGapError, EventProtocolError } from './state';
 import type { EventState } from './state';
 export interface EventConnection { onopen: (() => void) | null; onerror: (() => void) | null; addEventListener(name: string, listener: (message: {data: string}) => void): void; close(): void }
 export interface StreamSnapshot extends EventState { connection: 'connecting' | 'live' | 'reconnecting' | 'catching-up' | 'paused' | 'complete' | 'error'; error: string | null; retryInMs: number }
@@ -76,8 +76,7 @@ export class RunEventClient {
         const before = this.state.cursor;
         const page = await this.dependencies.history(this.runId, before, this.controller?.signal);
         if (!this.current(generation)) return;
-        let projected: EventState = this.state;
-        for (const event of page) projected = acceptEvent(projected, event);
+        const projected = acceptPage(this.state, page);
         this.update({ cursor: projected.cursor, events: projected.events, attempts: projected.attempts });
         if (page.length < 1000) break;
         if (projected.cursor <= before) throw new EventGapError(before + 1, before);

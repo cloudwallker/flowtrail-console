@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptEvent, createEventState, EventGapError } from './state';
+import { acceptEvent, acceptPage, createEventState, EventGapError } from './state';
 import type { RunEvent } from '../lib/types';
 
 const event = (seq: number, overrides: Partial<RunEvent> = {}): RunEvent => ({ runId: 'run-a', nodeId: 'summary', attemptId: 1, seq, type: 'LLM_DELTA', payload: { text: '片段' }, createdAt: '2026-10-04T12:00:00Z', ...overrides });
@@ -52,4 +52,16 @@ describe('contiguous event projection', () => {
     const state = acceptEvent(createEventState('run-a'), event(1, { payload: { text: 'x'.repeat(270000) } }));
     expect(state.attempts['summary:1'].text.length).toBe(262144);
   });
+});
+
+it('projects history pages atomically and ignores duplicates without cloning', () => {
+  const first = acceptEvent(createEventState('run-a'), event(1));
+  expect(acceptPage(first, [event(1)])).toBe(first);
+  expect(() => acceptPage(first, [event(2), event(4)])).toThrow(EventGapError);
+  expect(() => acceptPage(first, [event(2), event(3, { payload: {} })])).toThrow();
+  const page = [event(1), event(2), event(3)];
+  expect(acceptPage(first, page)).toEqual(page.reduce(acceptEvent, first));
+  expect(first.events).toHaveLength(1);
+  expect(first.attempts['summary:1'].text).toBe('片段');
+  expect(first.cursor).toBe(1);
 });

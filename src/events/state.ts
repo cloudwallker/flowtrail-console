@@ -13,21 +13,34 @@ const eventSchema = z.object({
 });
 export function createEventState(runId: string): EventState { return { runId, cursor: 0, events: [], attempts: {} }; }
 export function acceptEvent(state: EventState, raw: RunEvent): EventState {
-  const event = eventSchema.parse(raw);
-  if (event.runId !== state.runId || event.seq <= state.cursor) return state;
-  if (event.seq !== state.cursor + 1) throw new EventGapError(state.cursor + 1, event.seq);
-  let attempts = state.attempts;
-  if (event.type === 'LLM_DELTA' && (typeof event.payload.text !== 'string' || !event.nodeId || event.attemptId === null)) {
-    throw new EventProtocolError('模型片段结构无效，已停止推进事件游标');
+  return acceptPage(state, [raw]);
+}
+
+// A page is a transaction. Copy the history once and replace only touched attempts.
+// A malformed event rejects the entire page without advancing the published cursor.
+export function acceptPage(initial: EventState, page: readonly RunEvent[]): EventState {
+  let state = initial;
+  for (const raw of page) {
+    const event = eventSchema.parse(raw);
+    if (event.runId !== state.runId || event.seq <= state.cursor) continue;
+    if (event.seq !== state.cursor + 1) throw new EventGapError(state.cursor + 1, event.seq);
+    if (state === initial) {
+      state = { ...initial, events: initial.events.slice(), attempts: { ...initial.attempts } };
+    }
+    const attempts = state.attempts;
+    if (event.type === 'LLM_DELTA' && (typeof event.payload.text !== 'string' || !event.nodeId || event.attemptId === null)) {
+      throw new EventProtocolError('模型片段结构无效，已停止推进事件游标');
+    }
+    if (event.nodeId && event.attemptId !== null) {
+      const key = `${event.nodeId}:${event.attemptId}`;
+      const previous = attempts[key] || { nodeId: event.nodeId, attemptId: event.attemptId, text: '', status: 'RUNNING' };
+      const next = { ...previous };
+      if (event.type === 'LLM_DELTA') next.text = (next.text + event.payload.text).slice(0, 262144);
+      if (event.type.startsWith('NODE_')) next.status = event.type.slice(5);
+      attempts[key] = next;
+    }
+    state.events.push(event);
+    state.cursor = event.seq;
   }
-  if (event.nodeId && event.attemptId !== null) {
-    const key = `${event.nodeId}:${event.attemptId}`;
-    const previous = attempts[key] || { nodeId: event.nodeId, attemptId: event.attemptId, text: '', status: 'RUNNING' };
-    const next = { ...previous };
-    if (event.type === 'LLM_DELTA') next.text = (next.text + event.payload.text).slice(0, 262144);
-    if (event.type.startsWith('NODE_')) next.status = event.type.slice(5);
-    attempts = { ...attempts, [key]: next };
-  }
-  // Only publish the new contiguous cursor after every validation/projection step succeeded.
-  return { ...state, cursor: event.seq, events: [...state.events, event], attempts };
+  return state;
 }
