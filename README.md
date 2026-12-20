@@ -89,3 +89,5 @@ Enable the retries checkbox in Run History or add `retried=1` to the URL to find
 The run history order selector can show the oldest of the latest 50 runs first. The URL retains this choice alongside status and ID filters.
 
 When reconnecting, the console now validates each history page as a unit. A gap or malformed model delta leaves the prior cursor and output intact, and large backlogs require only one history copy per page.
+
+On the run history page choose **最慢节点在前** (`order=slowest`) to rank the filtered window by the longest single node duration. Each row shows the node ID and milliseconds. Ties retain the default order and runs without node timings sort last.

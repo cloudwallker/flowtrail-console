@@ -13,6 +13,27 @@ function mount(path: string) {
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe('路由深链', () => {
+  it('按最慢节点耗时排序，零毫秒优先于无记录且保留搜索', async () => {
+    vi.spyOn(api, 'getWorkflow').mockResolvedValue(workflow);
+    const run = (id: string, times: number[]): Run => ({
+      id, workflowId: workflow.id, status: 'SUCCEEDED', inputs: {}, startedAt: workflow.createdAt,
+      finishedAt: workflow.createdAt, lastEventSeq: 1,
+      nodes: times.map((durationMs, index) => ({ id: 'node-' + index, status: 'SUCCEEDED',
+        output: null, error: null, attempts: [], durationMs, attemptId: 1 })),
+    });
+    vi.spyOn(api, 'listRuns').mockResolvedValue([
+      run('job-none', []), run('job-zero', [0]), run('job-a', [50, 50]),
+      run('job-b', [1, 60]), run('other', [100]),
+    ]);
+    mount('/workflows/deep-workflow/runs?order=slowest&q=job');
+    await screen.findByText('node-1 · 60 ms');
+    const labels = () => screen.getAllByRole('link', { name: /^job-/ }).map(link => link.textContent);
+    expect(labels()).toEqual(['job-b', 'job-a', 'job-zero', 'job-none']);
+    expect(screen.getByText('暂无节点计时')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('运行排序'), { target: { value: '' } });
+    expect(labels()).toEqual(['job-none', 'job-zero', 'job-a', 'job-b']);
+    expect(screen.queryByText('node-1 · 60 ms')).toBeNull();
+  });
   it('用工作流 ID 片段搜索，保留节点类型筛选', async () => {
     vi.spyOn(api, 'listWorkflows').mockResolvedValue([
       workflow,
